@@ -11,9 +11,11 @@
  * mask; secret canary non-leakage; and final release leaving no fixture
  * process, tool, or mask behind.
  */
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { rm, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
@@ -85,7 +87,7 @@ function globalConfig(serverName: string, marker: string, extra: Record<string, 
 async function viewNames(scopeCtx: import('@deepseek-ai/cordis').Context, scope: import('@deepseek-ai/dsh-scope').ScopeKey | undefined): Promise<string[]> {
   const viewer = await scopeCtx.plugin({ name: 'viewer', inject: ['tools'], apply() {} })
   try {
-    return viewer.ctx.tools.schemas(scope).map(schema => schema.name).sort()
+    return viewer.ctx.tools.getAll(scope).map(schema => schema.name).sort()
   } finally {
     await viewer.dispose()
   }
@@ -100,9 +102,11 @@ let markerFiles: string[]
 
 beforeEach(async () => {
   host = await harness({ reloadDebounceMs: DEBOUNCE_MS })
+  await host.ctx.plugin(SessionData)
+  await host.ctx.plugin(SessionProjections)
   await host.ctx.plugin(SystemPrompt)
   await host.ctx.plugin(ToolRuntime)
-  await host.ctx.plugin(NativeToolExecutor)
+  await host.ctx.plugin(NativeToolRegistry)
   await host.ctx.plugin(WorkspaceMcpManager)
   markerFiles = []
 })

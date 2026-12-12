@@ -73,7 +73,7 @@ describe('fixture server — discovery and execution', () => {
   })
 
   it('discovers all fixture tools under the server namespace, never raw names', () => {
-    const names = ctx.tools.schemas().map(schema => schema.name)
+    const names = ctx.tools.getAll().map(schema => schema.name)
     expect(names).toContain('mcp__fixture__add')
     expect(names).toContain('mcp__fixture__greet')
     expect(names).toContain('mcp__fixture__fail')
@@ -144,7 +144,7 @@ describe('fixture server — discovery and execution', () => {
       await apply(ctx2, fixtureConfig('paged', {
         env: { MCP_FIXTURE_MODE: 'paginate', MCP_FIXTURE_PAGE_SIZE: '2', MCP_FIXTURE_MARKER: paginatedMarker },
       }))
-      const names = ctx2.tools.schemas().map(schema => schema.name).filter(name => name.startsWith('mcp__paged__'))
+      const names = ctx2.tools.getAll().map(schema => schema.name).filter(name => name.startsWith('mcp__paged__'))
       expect(names).toContain('mcp__paged__add')
       expect(names).toContain('mcp__paged__greet')
       expect(names).toContain(publicToolName('paged', 'admin.reset'))
@@ -181,7 +181,7 @@ describe('fixture server — startup failure policy', () => {
       env: { MCP_FIXTURE_MODE: 'dup-list', MCP_FIXTURE_MARKER: marker },
       failOnStartupError: true,
     }))).rejects.toThrow('initial connection or tool synchronization failed')
-    expect(ctx.tools.schemas().some(schema => schema.name.startsWith('mcp__dup__'))).toBe(false)
+    expect(ctx.tools.getAll().some(schema => schema.name.startsWith('mcp__dup__'))).toBe(false)
   })
 
   it('failOnStartupError=true accepts full MCP input schema vocabulary', async () => {
@@ -189,7 +189,7 @@ describe('fixture server — startup failure policy', () => {
       env: { MCP_FIXTURE_MODE: 'bad-schema-list', MCP_FIXTURE_MARKER: marker },
       failOnStartupError: true,
     }))).resolves.toBeUndefined()
-    expect(ctx.tools.schemas().map(schema => schema.name).filter(name => name.startsWith('mcp__schema__')))
+    expect(ctx.tools.getAll().map(schema => schema.name).filter(name => name.startsWith('mcp__schema__')))
       .toEqual(['mcp__schema__add', 'mcp__schema__exotic'])
   })
 
@@ -198,7 +198,7 @@ describe('fixture server — startup failure policy', () => {
       env: { MCP_FIXTURE_MODE: 'exit-on-start', MCP_FIXTURE_MARKER: marker },
       failOnStartupError: true,
     }))).rejects.toThrow('initial connection or tool synchronization failed')
-    expect(ctx.tools.schemas().some(schema => schema.name.startsWith('mcp__dead__'))).toBe(false)
+    expect(ctx.tools.getAll().some(schema => schema.name.startsWith('mcp__dead__'))).toBe(false)
   })
 
   it('failOnStartupError=false survives a dying server, retries, and gives up with bounded processes', async () => {
@@ -211,7 +211,7 @@ describe('fixture server — startup failure policy', () => {
     await vi.waitFor(() => {
       expect(errors.some(line => line.includes('giving up after 2 consecutive failed reconnect attempts'))).toBe(true)
     }, { timeout: 5000 })
-    expect(ctx.tools.schemas().some(schema => schema.name.startsWith('mcp__dead__'))).toBe(false)
+    expect(ctx.tools.getAll().some(schema => schema.name.startsWith('mcp__dead__'))).toBe(false)
 
     // Initial process + exactly maxAttempts retry processes, all exited.
     const log = await readMarkers(marker)
@@ -381,7 +381,7 @@ describe('fixture server — lifecycle behaviors', () => {
     // Every tool this server owned is unregistered; the final notification
     // reports zero live registrations.
     expect(ctx.tools.get('mcp__dispose-me__add')).toBeUndefined()
-    expect(ctx.tools.schemas().some(schema => schema.name.startsWith('mcp__dispose-me__'))).toBe(false)
+    expect(ctx.tools.getAll().some(schema => schema.name.startsWith('mcp__dispose-me__'))).toBe(false)
     expect(notifications.at(-1)).toEqual({ serverName: 'dispose-me', names: [], status: 'unregistered' })
 
     // The child process exited (marker records it), so nothing lingers.

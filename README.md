@@ -5,18 +5,18 @@
 
 DSH 树外插件：为每个 canonical workspace 路径提供共享的 Cordis scope（`workspaceCordis` service）。同一 workspace 的所有消费者（session、agent）租用同一个 scope；最后一个租约释放时 scope 被 dispose。可选地，首个租约会把 `<workspace>/.dsh/cordis.yml` 挂载为该 workspace 的 Cordis composition，并默认监听该顶层配置文件——编辑保存即整树热重载（见「Workspace 热重载」）；bundle 同时通过 awaited setup contribution 把 Agent 放入 workspace；官方 preset registry 独占 parent binding 与 preset generation（见下文「Agent 集成」）。`./mcp` 子路径提供从官方 rc.6 `@deepseek-ai/dsh-mcp-client` 移植的 MCP core（transport / tool sync / connection supervisor），以及 workspace-aware MCP manager + 插件入口（global 每 serverName 一进程、workspace override 每 workspace 一进程、继承 global 的 workspace 零额外进程、同名 namespace 整体遮蔽，见「MCP manager」）。
 
-目标运行时基线：DSH service 包 `0.2.2-rc.5`（Agent 与 preset registry 使用 fork seam）、Cordis `4.1.0`、Schemastery `3.19.0`、Include `1.1.0`、Loader `1.1.0`。共享运行时包声明为 peer，开发依赖记录官方测试基线；构建与测试必须显式 override Agent 和 preset registry 为目标 fork1 tarball，不能把官方基线类型检查通过视为新 API 生效。运行时必须与 Host 解析到同一个模块实例。RC 兼容范围按 `package.json` 声明，不自动承诺跨 RC 基线兼容。官方 `@deepseek-ai/dsh-mcp-client` 只作为开发依赖用于明确支持字段的配置兼容测试；本包不消费 server instructions，显式 `maxInstructionBytes` 配置会被拒绝，不承诺完整官方 Config parity。
+运行时：DSH `0.3.0-rc.1`、Cordis `4.2.0`、Schemastery `3.20.0`。Include 和 Loader 使用 `1.2.0`。Agent 放置需要 Host 提供 `agents.registerSetup` 和 `agentPresets.place`。运行时必须与 Host 解析到同一个模块实例。RC 兼容范围按 `package.json` 声明，不自动承诺跨 RC 基线兼容。官方 `@deepseek-ai/dsh-mcp-client` 只作为开发依赖用于明确支持字段的配置兼容测试；本包不消费 server instructions，显式 `maxInstructionBytes` 配置会被拒绝，不承诺完整官方 Config parity。
 
 
 ## 发布验证
 
-本地 consumer 验证可设置 `DSH_RELEASE_DEPENDENCIES=/absolute/contract.json`，使用同结构的依赖合同及 `file:` tarball 来源；不改变公开发布合同。完整验证需要目标 fork 的 Agent setup/placement 接口，官方包不能替代。正式发布来源尚未填写时，`prepare:release` 继续拒绝执行。
+本地 consumer 验证可设置 `DSH_RELEASE_DEPENDENCIES=/absolute/contract.json`，使用同结构的依赖合同及 `file:` tarball 来源；不改变公开发布合同。
 
-[Validate and release](.github/workflows/release.yml) 与本地共用 `pnpm prepare:release`，执行 frozen 安装和真实消费位置解析检查。[依赖合同](.github/release-dependencies.json) 固定 Agent/preset-registry fork1，未填写的正式资产来源会阻止发布准备；资产存在后，合同与 workspace overrides 填入同一不可变 URL，再由 pnpm 生成锁文件。llm 与用于支持字段对照的 mcp-client 保持官方 `0.2.2-rc.5`。
+[Validate and release](.github/workflows/release.yml) 使用官方 npm 包。Host 缺少任一接口时，Agent 集成在激活阶段报错。
 
 本地诊断可执行 `node .github/scripts/prepare-local.mjs <inputs.json>`：输入 JSON 将合同包名映射到绝对 tarball 路径，脚本检查名称和版本，在 `.artifacts/local-source` 生成隔离锁文件；在该副本运行既有检查，不改变公开 source manifest。本地 tarball 不是正式发布输入。Schemastery 是插件自带的运行依赖，不要求与 Host 共享实例。
 
-`pnpm verify:consumer` 检查打包入口、profile 关闭自动 peers 后的正式 Host 共享解析与真实 Loader 激活。peer 声明按官方 DSH 基线准入，fork API 的完整验证使用合同指定的产物；fixture 不启动或修改真实 Host。
+`pnpm verify:consumer` 检查打包入口、Host 共享 peer 与工作区注册表的 Loader 激活。Agent 放置另用具备相应能力的 Host 验证。
 
 Loader `1.1.0` 仍提供本包使用的 `Include`／`EntryTree`、`loader.internal.import(specifier, base, {})` 与 `loadCache`。真实 workspace composition 和 local-module reload 测试覆盖这些路径；内部 Node loader 的可用性仍取决于 Host 启动方式。
 
@@ -171,7 +171,7 @@ pnpm build
 
 `dist/` 由 `tsc` 构建；built-entry smoke test 在目标安装版 DSH 的 profile 依赖树中解析包名后验证。测试通过真实 Loader composition 引导：相对 specifier、裸 specifier（vitest 无 Node internal loader，测试以 stub resolver 记录路由并加载真实 fixture 包）、挂载审计、trust、single-flight、失败重试与 dispose 均有覆盖（`tests/fixtures/plugins/` 下的 fixture 插件经 Node internal loader 导入，测试通过 `globalThis` 观察其状态）。MCP 内核测试（`tests/mcp/`）覆盖：命名已知答案（对照安装版 rc.6 bundle 推导）、重复/非法 schema、分页、`list_changed` 好代替换与失败保留旧代、stdio env scrub/cwd（canary secret 不得泄露）、startup failure true/false、reconnect/give-up、call timeout/cancel、dispose 关闭子进程且工具注销，以及 streamable-http 端到端（header 服务端断言）；fixture server（`tests/fixtures/mcp/fixture-server.ts`）在每个测试进程生命周期内 spawn 并 dispose，不做长驻后台 job。MCP manager 测试覆盖：mock-SDK 状态机（`manager.spec.ts`——reservation 同 scope 重复/跨 workspace 允许、workspace 行强制 `failOnStartupError`、cwd 解析、mask 真实 ScopedLayers 语义（global a t1..t5 + ws a t1..t3 + global b → ws 视图仅 a t1..t3 且 b 保留）、global 换代重建/清空释放、own 列表变化重建、startup 回滚与 teardown）与真实 composition + fixture 进程（`manager-integration.spec.ts`——global a + ws1/ws2 override + ws3 继承 = 3 进程、同 workspace 两租约一进程、`cwd:''`/`${workspaceRoot}` 端到端、坏 server 阻止 acquire 且修复可重试、日志无 canary secret）。
 
-Workspace 热重载另有四组覆盖：确定性的 fake-watcher Registry 集成（`workspace-registry-reload.spec.ts`——严格初始挂载与 watcher ready 门禁、valid→valid/invalid/absent 各方向、invalid 后 scope/lease 存活且下个事件恢复、同 workspace 多租约共享一个 watcher、final release 收敛、trust/watch=false）；真实 chokidar + 临时目录（`workspace-live-reload.spec.ts`——change／atomic rename／unlink→add、`.dsh` 后出现才创建 config、双 workspace 独立 reload、release 后写文件不再反应、不在用户 workspace 里创建 `.dsh`）；live 能力视图（`workspace-tools-live.spec.ts`——不替换 workspace/Agent key 的前提下，下一次 `tools.schemas()` 视图看到新工具表面，invalid 时工具面暂时清空、修复后恢复）；MCP live reload（`tests/mcp/manager-live-reload.spec.ts`——reload 替换 workspace MCP 进程与工具且 global mask 保持正确、坏 server 使 reload 失败但 scope/lease 活、修复后恢复、final release 无进程/工具/mask 残留）。
+Workspace 热重载另有四组覆盖：确定性的 fake-watcher Registry 集成（`workspace-registry-reload.spec.ts`——严格初始挂载与 watcher ready 门禁、valid→valid/invalid/absent 各方向、invalid 后 scope/lease 存活且下个事件恢复、同 workspace 多租约共享一个 watcher、final release 收敛、trust/watch=false）；真实 chokidar + 临时目录（`workspace-live-reload.spec.ts`——change／atomic rename／unlink→add、`.dsh` 后出现才创建 config、双 workspace 独立 reload、release 后写文件不再反应、不在用户 workspace 里创建 `.dsh`）；live 能力视图（`workspace-tools-live.spec.ts`——不替换 workspace/Agent key 的前提下，下一次 `tools.getAll()` 视图看到新工具表面，invalid 时工具面暂时清空、修复后恢复）；MCP live reload（`tests/mcp/manager-live-reload.spec.ts`——reload 替换 workspace MCP 进程与工具且 global mask 保持正确、坏 server 使 reload 失败但 scope/lease 活、修复后恢复、final release 无进程/工具/mask 残留）。
 
 ## Agent 集成
 

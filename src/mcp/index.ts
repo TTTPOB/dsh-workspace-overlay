@@ -19,7 +19,7 @@
  * @module dsh-workspace-overlay/mcp
  */
 
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 // Side-effect type import: declaration-merges `ctx.tools` onto Context.
 import type {} from '@deepseek-ai/dsh-tools'
 import { resolveReconnectPolicy, startConnection } from './connection.js'
@@ -40,7 +40,7 @@ export const name = 'mcp-client'
 export const inject = ['tools']
 
 /**
- * Live `serverName` reservations per app, keyed off `ctx.root` (multiple apps
+ * Live `serverName` reservations per app, keyed off `ctx[Context.root]` (multiple apps
  * in one process — tests — must not see each other's names). A duplicate
  * namespace is a configuration error surfaced at plugin load, never silent
  * shadowing.
@@ -66,10 +66,10 @@ export async function apply(ctx: Context, config: McpConfig): Promise<void> {
   // Reserve the namespace next: a duplicate `serverName` fails THIS instance
   // at load with an actionable error and leaves the earlier instance intact.
   ctx.effect(() => {
-    let names = activeServerNames.get(ctx.root)
+    let names = activeServerNames.get(ctx[Context.root])
     if (!names) {
       names = new Set()
-      activeServerNames.set(ctx.root, names)
+      activeServerNames.set(ctx[Context.root], names)
     }
     if (names.has(config.serverName)) {
       throw new Error(

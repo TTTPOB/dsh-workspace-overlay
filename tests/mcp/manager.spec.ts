@@ -8,9 +8,11 @@
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import type { Fiber } from '@deepseek-ai/cordis'
+import SessionData from '@deepseek-ai/dsh-session-data-persisted'
+import SessionProjections from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { createScope, type ScopeKey } from '@deepseek-ai/dsh-scope'
 import type { Config } from '../../src/mcp/types.js'
 import WorkspaceMcpManager from '../../src/mcp/manager.js'
@@ -93,7 +95,7 @@ function notificationHandler(index: number): () => Promise<void> {
 async function viewNames(scopeCtx: import('@deepseek-ai/cordis').Context, scope: ScopeKey | undefined): Promise<string[]> {
   const viewer = await scopeCtx.plugin({ name: 'viewer', inject: ['tools'], apply() {} })
   try {
-    return viewer.ctx.tools.schemas(scope).map(schema => schema.name).sort()
+    return viewer.ctx.tools.getAll(scope).map(schema => schema.name).sort()
   } finally {
     await viewer.dispose()
   }
@@ -121,9 +123,11 @@ beforeEach(async () => {
   mockListTools.mockResolvedValue(listing('remote'))
   mockCallTool.mockResolvedValue({ content: [{ type: 'text', text: 'ok' }] })
   host = await harness()
+  await host.ctx.plugin(SessionData)
+  await host.ctx.plugin(SessionProjections)
   await host.ctx.plugin(SystemPrompt)
   await host.ctx.plugin(ToolRuntime)
-  await host.ctx.plugin(NativeToolExecutor)
+  await host.ctx.plugin(NativeToolRegistry)
   await host.ctx.plugin(WorkspaceMcpManager)
 })
 

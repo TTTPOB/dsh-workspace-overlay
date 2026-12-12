@@ -3,7 +3,7 @@
 // lands in the workspace layer: it is visible to the workspace scope and every
 // descendant agent scope, disappears when the composition is disposed or
 // reloaded, and is replaced by whatever the next composition registers. State
-// is observed through `ctx.tools.schemas(scopeKey)`, not through imports, so
+// is observed through `ctx.tools.getAll(scopeKey)`, not through imports, so
 // this fixture stays import-free (workspace compositions are loaded through
 // Node's internal ESM loader, whose module registry is separate from the test
 // runner's).
